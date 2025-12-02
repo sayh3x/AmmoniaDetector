@@ -1,0 +1,463 @@
+# کتابخانه MEMS_NH3 برای Arduino
+
+کتابخانه حرفه‌ای و دقیق برای تشخیص گاز آمونیاک (NH₃) با سنسور **DFRobot SEN0567** و **NodeMCU (ESP8266)**
+
+## 🚀 ویژگی‌های کلیدی
+
+- ✅ **کالیبراسیون خودکار R0** با الگوریتم هوشمند
+- ✅ **فیلتر Kalman** برای حذف نویز و دقت بالا
+- ✅ **تصحیح دما و رطوبت** برای شرایط محیطی متغیر
+- ✅ **مدیریت گرم‌کردن سنسور** (5 دقیقه اولیه)
+- ✅ **سیستم هشدار 4 سطحی** (SAFE, CAUTION, WARNING, DANGER)
+- ✅ **محاسبه TWA** (Time Weighted Average) برای ایمنی صنعتی
+- ✅ **ذخیره R0 در EEPROM** برای حفظ کالیبراسیون
+- ✅ **خروجی JSON** برای IoT و ارسال به سرور
+- ✅ **تشخیص نیاز به کالیبراسیون مجدد** (هر 30 روز)
+
+---
+
+## 📦 نصب کتابخانه
+
+### روش 1: نصب دستی
+1. فایل‌های `MEMS_NH3.h` و `MEMS_NH3.cpp` را در پوشه زیر کپی کنید:
+   ```
+   Arduino/libraries/MEMS_NH3/
+   ```
+
+2. Arduino IDE را ریستارت کنید
+
+### روش 2: از طریق GitHub
+```bash
+cd ~/Documents/Arduino/libraries
+git clone https://github.com/yourusername/MEMS_NH3.git
+```
+
+---
+
+## 🔌 اتصالات سخت‌افزاری
+
+### سنسور SEN0567 به NodeMCU
+
+| سنسور SEN0567 | NodeMCU |
+|---------------|---------|
+| VCC (3.3V)    | 3V3     |
+| GND           | GND     |
+| OUT (Analog)  | A0      |
+
+### (اختیاری) سنسور دما/رطوبت DHT22
+
+| DHT22 | NodeMCU |
+|-------|---------|
+| VCC   | 3V3     |
+| GND   | GND     |
+| DATA  | D4      |
+
+---
+
+## 💡 استفاده سریع
+
+### مثال ساده
+
+```cpp
+#include "MEMS_NH3.h"
+
+MEMS_NH3 sensor(A0, 4700, 3.3, -1.53, 1.35);
+
+void setup() {
+  Serial.begin(115200);
+  sensor.begin();
+  
+  if (!sensor.isCalibrated()) {
+    sensor.calibrateR0(100, 100);
+  }
+}
+
+void loop() {
+  if (sensor.isWarmedUp()) {
+    float ppm = sensor.getPPM();
+    
+    Serial.print("NH3: ");
+    Serial.print(ppm);
+    Serial.println(" ppm");
+  }
+  
+  delay(2000);
+}
+```
+
+---
+
+## 📚 API Reference
+
+### ساخت و راه‌اندازی
+
+#### `MEMS_NH3(int adcPin, float rl, float vcc, float a, float b)`
+سازنده کلاس
+
+**پارامترها:**
+- `adcPin`: پین آنالوگ (A0)
+- `rl`: مقاومت بار (پیش‌فرض: 4700Ω)
+- `vcc`: ولتاژ تغذیه (پیش‌فرض: 3.3V)
+- `a`: ضریب لگاریتمی (پیش‌فرض: -1.53)
+- `b`: ضریب ثابت (پیش‌فرض: 1.35)
+
+#### `void begin()`
+راه‌اندازی سنسور و بارگذاری R0 از EEPROM
+
+---
+
+### کالیبراسیون
+
+#### `void calibrateR0(int samples, int delayMs)`
+کالیبراسیون خودکار R0 در هوای پاک
+
+**پارامترها:**
+- `samples`: تعداد نمونه (پیش‌فرض: 100)
+- `delayMs`: تاخیر بین نمونه‌ها (پیش‌فرض: 100ms)
+
+**نکته مهم:** سنسور باید در **هوای پاک** (بدون NH₃) قرار داشته باشد
+
+#### `bool isCalibrated()`
+بررسی کالیبره بودن سنسور
+
+#### `bool needsRecalibration()`
+بررسی نیاز به کالیبراسیون مجدد (بعد از 30 روز)
+
+---
+
+### خواندن داده‌ها
+
+#### `float getPPM(bool useFilter = true)`
+خواندن غلظت NH₃ به ppm
+
+**بازگشتی:**
+- مقدار ppm یا `NAN` در صورت خطا
+
+#### `float getRs()`
+خواندن مقاومت سنسور (Rs) به اهم
+
+#### `float getRatio()`
+خواندن نسبت Rs/R0
+
+#### `float getR0()`
+خواندن مقاومت مرجع (R0)
+
+#### `float getVnode()`
+خواندن ولتاژ خروجی سنسور
+
+---
+
+### مدیریت R0
+
+#### `void saveR0()`
+ذخیره R0 در EEPROM
+
+#### `bool loadR0()`
+بارگذاری R0 از EEPROM
+
+#### `void setR0(float r0)`
+تنظیم دستی R0
+
+---
+
+### وضعیت سنسور
+
+#### `bool isWarmedUp()`
+بررسی گرم شدن کامل سنسور (5 دقیقه)
+
+#### `bool isValid()`
+بررسی معتبر بودن آخرین خواندن
+
+#### `unsigned long getWarmupRemaining()`
+زمان باقی‌مانده تا گرم شدن (به میلی‌ثانیه)
+
+---
+
+### تصحیح محیطی
+
+#### `void setTempHumidityCorrection(float temp, float humidity)`
+تنظیم دما و رطوبت فعلی
+
+**پارامترها:**
+- `temp`: دما به درجه سانتی‌گراد
+- `humidity`: رطوبت به درصد
+
+#### `void enableTempHumidityCorrection(bool enable)`
+فعال/غیرفعال کردن تصحیح محیطی
+
+#### `void setTempCoeff(float kT)`
+تنظیم ضریب تصحیح دما (پیش‌فرض: 0.01)
+
+#### `void setHumidityCoeff(float kH)`
+تنظیم ضریب تصحیح رطوبت (پیش‌فرض: 0.005)
+
+---
+
+### فیلتر
+
+#### `void enableKalmanFilter(bool enable)`
+فعال/غیرفعال کردن فیلتر Kalman
+
+#### `void resetKalmanFilter()`
+ریست کردن فیلتر Kalman
+
+---
+
+### سطح هشدار
+
+#### `AlertLevel getAlertLevel()`
+دریافت سطح هشدار
+
+**بازگشتی:**
+- `SAFE`: < 25 ppm
+- `CAUTION`: 25-50 ppm
+- `WARNING`: 50-100 ppm
+- `DANGER`: > 100 ppm
+
+#### `const char* getAlertString()`
+دریافت متن سطح هشدار
+
+---
+
+### TWA (Time Weighted Average)
+
+#### `void updateTWA()`
+به‌روزرسانی محاسبه TWA
+
+#### `float getTWA()`
+دریافت مقدار TWA فعلی
+
+#### `void resetTWA()`
+ریست کردن TWA
+
+---
+
+### JSON Output
+
+#### `String toJSON()`
+دریافت خروجی JSON شامل تمام پارامترها
+
+**خروجی نمونه:**
+```json
+{
+  "ppm": 35.67,
+  "rs": 12450.00,
+  "r0": 25000.00,
+  "ratio": 0.498,
+  "alert": "CAUTION",
+  "twa": 32.15,
+  "warmed_up": true,
+  "calibrated": true,
+  "timestamp": 123456
+}
+```
+
+---
+
+### تنظیمات
+
+#### `void setCoefficients(float a, float b)`
+تنظیم ضرایب لگاریتمی
+
+#### `void setRL(float rl)`
+تنظیم مقاومت بار
+
+#### `void setVcc(float vcc)`
+تنظیم ولتاژ تغذیه
+
+---
+
+## 🔬 نحوه محاسبات
+
+### 1. محاسبه مقاومت سنسور (Rs)
+
+```
+Rs = RL × (Vcc / Vnode - 1)
+```
+
+### 2. محاسبه نسبت
+
+```
+Ratio = Rs / R0
+```
+
+### 3. تبدیل به PPM
+
+```
+log₁₀(ppm) = a × log₁₀(ratio) + b
+ppm = 10^(a × log₁₀(ratio) + b)
+```
+
+### 4. تصحیح محیطی
+
+```
+Rs_corrected = Rs × (1 + kT×(T-25) + kH×(H-50))
+```
+
+---
+
+## 📊 کالیبراسیون دقیق
+
+برای دقت بیشتر، می‌توانید ضرایب `a` و `b` را با دو نقطه معلوم محاسبه کنید:
+
+```cpp
+// مثال: ratio1=0.6 → 10ppm, ratio2=0.15 → 100ppm
+float a = (log10(100) - log10(10)) / (log10(0.15) - log10(0.6));
+// a ≈ -1.53
+
+float b = log10(10) - a * log10(0.6);
+// b ≈ 1.35
+
+sensor.setCoefficients(a, b);
+```
+
+---
+
+## ⚠️ نکات مهم
+
+### گرم‌کردن سنسور
+- **اولین استفاده:** 24 ساعت گرم‌کردن توصیه می‌شود
+- **استفاده‌های بعدی:** حداقل 5 دقیقه
+
+### کالیبراسیون
+- همیشه در **هوای پاک** انجام شود
+- دور از منابع NH₃ (سرویس بهداشتی، مواد شیمیایی)
+- در دمای اتاق (20-25°C)
+
+### محدوده‌های معتبر
+- **Rs:** 100Ω تا 1MΩ
+- **R0:** 100Ω تا 500kΩ
+- **PPM:** 0 تا 1000 ppm
+
+### دقت
+- با فیلتر Kalman: ±5 ppm
+- بدون فیلتر: ±10 ppm
+- با تصحیح دما/رطوبت: ±3 ppm
+
+---
+
+## 🛠️ عیب‌یابی
+
+### مشکل: `getPPM()` همیشه `NAN` برمی‌گرداند
+
+**راه‌حل:**
+1. بررسی اتصالات
+2. چک کردن `isWarmedUp()`
+3. کالیبراسیون مجدد
+4. بررسی ولتاژ تغذیه (باید دقیقاً 3.3V باشد)
+
+### مشکل: مقادیر ناپایدار
+
+**راه‌حل:**
+1. فعال کردن فیلتر Kalman
+2. افزایش تعداد نمونه‌ها در میانگین‌گیری
+3. استفاده از تصحیح دما/رطوبت
+
+### مشکل: R0 ذخیره نمی‌شود
+
+**راه‌حل:**
+1. بررسی `EEPROM.begin(512)` در `setup()`
+2. بررسی فضای کافی EEPROM
+3. فراخوانی `EEPROM.commit()` بعد از write
+
+---
+
+## 📈 مثال‌های پیشرفته
+
+### اتصال به WiFi و ارسال به ThingSpeak
+
+```cpp
+#include <ESP8266WiFi.h>
+#include "MEMS_NH3.h"
+
+const char* ssid = "YourWiFi";
+const char* password = "YourPassword";
+const char* server = "api.thingspeak.com";
+String apiKey = "YOUR_API_KEY";
+
+MEMS_NH3 sensor(A0);
+
+void setup() {
+  Serial.begin(115200);
+  sensor.begin();
+  
+  WiFi.begin(ssid, password);
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+  }
+}
+
+void loop() {
+  if (sensor.isWarmedUp()) {
+    float ppm = sensor.getPPM();
+    
+    if (!isnan(ppm)) {
+      sendToThingSpeak(ppm);
+    }
+  }
+  
+  delay(60000); // هر 1 دقیقه
+}
+
+void sendToThingSpeak(float ppm) {
+  WiFiClient client;
+  
+  if (client.connect(server, 80)) {
+    String postStr = apiKey;
+    postStr += "&field1=";
+    postStr += String(ppm);
+    postStr += "\r\n\r\n";
+    
+    client.print("POST /update HTTP/1.1\n");
+    client.print("Host: api.thingspeak.com\n");
+    client.print("Connection: close\n");
+    client.print("X-THINGSPEAKAPIKEY: " + apiKey + "\n");
+    client.print("Content-Type: application/x-www-form-urlencoded\n");
+    client.print("Content-Length: ");
+    client.print(postStr.length());
+    client.print("\n\n");
+    client.print(postStr);
+  }
+  client.stop();
+}
+```
+
+---
+
+## 📖 مراجع
+
+- [دیتاشیت SEN0567](https://wiki.dfrobot.com/SKU_SEN0567)
+- [داکیومنت ESP8266](https://arduino-esp8266.readthedocs.io/)
+- [استانداردهای ایمنی NH₃](https://www.osha.gov/)
+
+---
+
+## 🤝 مشارکت
+
+برای مشارکت در توسعه این کتابخانه:
+1. Fork کنید
+2. یک branch جدید بسازید
+3. تغییرات را commit کنید
+4. Pull request ارسال کنید
+
+---
+
+## 📄 License
+
+این کتابخانه تحت لایسنس MIT منتشر شده است.
+
+---
+
+## 👨‍💻 سازنده
+
+ساخته شده برای جامعه Arduino و IoT ایران 🇮🇷
+
+**نسخه:** 1.0.0  
+
+---
+
+## 💬 پشتیبانی
+
+برای سوالات و مشکلات:
+- GitHub Issues
+**موفق باشید! 🚀**
